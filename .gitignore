@@ -1,0 +1,41 @@
+# Conda 系统文件
+*.pyc
+__pycache__/
+.conda/
+.condarc
+
+# 系统自动生成的文件
+*_activate.sh
+*_deactivate.sh
+env_vars.sh
+
+# 但保留我们的 CUDA 配置文件
+!cuda_utils.sh
+!setup_cuda_for_env.sh
+!install.sh
+!test_cuda_config.sh
+
+# 备份文件
+*.bak
+*.backup
+*~
+
+# 日志文件
+*.log
+
+# 临时文件
+.tmp
+tmp/
+temp/
+
+# IDE 文件
+.vscode/
+.idea/
+*.swp
+*.swo
+.DS_Store
+
+# 本地配置（用户特定）
+local_config.sh
+.env.local
+

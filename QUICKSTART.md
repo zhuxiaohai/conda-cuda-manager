@@ -44,7 +44,7 @@ export CUDA_1204_PATH="/actual/path/on/new/machine/cuda1204"
 # 创建环境
 conda create -n my-project python=3.10
 
-# 配置默认 CUDA 13.0
+# 配置默认 CUDA（由 cuda_config.sh 或 CUDA_DEFAULT_VERSION 决定）
 ~/miniforge3/etc/conda/setup_cuda_for_env.sh my-project
 
 # 或配置 CUDA 12.4

@@ -139,43 +139,63 @@ $CONDA_ROOT/etc/conda/test_cuda_config.sh
 
 ## ⚙️ 配置说明
 
-### 修改默认 CUDA 路径
+### 用 `cuda_config.sh` 做通用配置（推荐）
 
-编辑 `cuda_utils.sh`：
+这是**本地配置文件**（通常不提交 Git）。建议从模板复制生成：
 
 ```bash
-# 修改系统默认 CUDA
-setup_default_cuda() {
-    # ...
-    export CUDA_HOME=/usr/local/cuda-13.0  # 改为你的路径
-    export PATH=/usr/local/cuda-13.0/bin:$PATH
-    export LD_LIBRARY_PATH=/usr/local/cuda-13.0/lib64${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}
-}
+cp $CONDA_ROOT/etc/conda/conda-cuda-manager/cuda_config.sh.example \
+   $CONDA_ROOT/etc/conda/conda-cuda-manager/cuda_config.sh
+```
 
-# 修改 CUDA 12.4 默认路径
-setup_cuda_1204() {
-    # ...
-    local cuda_path="${CUDA_1204_PATH:-$HOME/programdata/cuda1204}"  # 改为你的默认路径
-    # ...
-}
+然后编辑 `cuda_config.sh`，实现：
+
+- 配置任意 **默认 CUDA 版本**
+- 配置任意 **版本 → 安装路径** 的映射（11.8/12.2/12.4/13.0…都可以）
+
+示例（按你的机器实际路径改）：
+
+```bash
+# $CONDA_ROOT/etc/conda/conda-cuda-manager/cuda_config.sh
+export CUDA_DEFAULT_VERSION="12.4"
+
+declare -Ag CUDA_VERSION_PATHS=(
+  ["13.0"]="/usr/local/cuda-13.0"
+  ["12.4"]="${CUDA_1204_PATH:-$HOME/programdata/cuda1204}"
+  ["11.8"]="${CUDA_1180_PATH:-/opt/cuda-11.8}"
+)
+```
+
+之后给环境配置时即可：
+
+```bash
+$CONDA_ROOT/etc/conda/setup_cuda_for_env.sh my-env            # 使用默认版本（如 12.4）
+$CONDA_ROOT/etc/conda/setup_cuda_for_env.sh my-env 11.8       # 使用任意其他版本
+```
+
+### 修改默认 CUDA 路径
+
+优先在 `cuda_config.sh` 里改（无需改逻辑脚本）：
+
+```bash
+# $CONDA_ROOT/etc/conda/conda-cuda-manager/cuda_config.sh
+export CUDA_DEFAULT_VERSION="13.0"
+
+declare -Ag CUDA_VERSION_PATHS=(
+  ["13.0"]="/usr/local/cuda-13.0"                  # 改为你的实际路径
+  ["12.4"]="${CUDA_1204_PATH:-$HOME/programdata/cuda1204}"
+)
 ```
 
 ### 添加新的 CUDA 版本
 
-在 `cuda_utils.sh` 中添加新函数：
+只需要在 `cuda_config.sh` 里增加映射即可：
 
 ```bash
-# 添加 CUDA 11.8 支持
-setup_cuda_1180() {
-    export PATH=$(remove_cuda_from_path "$PATH")
-    export LD_LIBRARY_PATH=$(remove_cuda_from_path "$LD_LIBRARY_PATH")
-    
-    local cuda_path="${CUDA_1180_PATH:-$HOME/programdata/cuda1180}"
-    
-    export CUDA_HOME="$cuda_path"
-    export PATH="$cuda_path/bin:$PATH"
-    export LD_LIBRARY_PATH="$cuda_path/lib64${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
-}
+declare -Ag CUDA_VERSION_PATHS=(
+  # ... existing ...
+  ["11.8"]="${CUDA_1180_PATH:-/opt/cuda-11.8}"
+)
 ```
 
 然后在环境的 activate 脚本中调用：
@@ -183,7 +203,7 @@ setup_cuda_1180() {
 ```bash
 #!/bin/bash
 source $CONDA_ROOT/etc/conda/cuda_utils.sh
-setup_cuda_1180
+setup_cuda_version "11.8"
 echo "🔄 Switched to CUDA 11.8"
 ```
 

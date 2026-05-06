@@ -39,3 +39,6 @@ temp/
 local_config.sh
 .env.local
 
+# CUDA 本地配置（机器相关路径，避免提交）
+cuda_config.sh
+

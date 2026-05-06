@@ -2,6 +2,11 @@
 
 # 测试所有 conda 环境的 CUDA 配置
 
+# Guard: this script requires bash. If invoked via `sh`, re-exec with bash.
+if [ -z "${BASH_VERSION:-}" ]; then
+    exec bash "$0" "$@"
+fi
+
 # 颜色输出
 RED='\033[0;31m'
 GREEN='\033[0;32m'
@@ -29,10 +34,22 @@ else
     done
 fi
 
+CUDA_MANAGER_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" >/dev/null 2>&1 && pwd)"
+
 if [ -z "$CONDA_ROOT" ] || [ ! -d "$CONDA_ROOT" ]; then
     echo -e "${RED}错误: 无法检测到 conda 安装路径${NC}"
     exit 1
 fi
+
+# Load CUDA default version/config for better expectations
+if [ -f "$CUDA_MANAGER_DIR/cuda_utils.sh" ]; then
+    # shellcheck disable=SC1091
+    source "$CUDA_MANAGER_DIR/cuda_utils.sh"
+elif [ -f "$CONDA_ROOT/etc/conda/cuda_utils.sh" ]; then
+    # shellcheck disable=SC1091
+    source "$CONDA_ROOT/etc/conda/cuda_utils.sh"
+fi
+DEFAULT_VER="${CUDA_DEFAULT_VERSION:-13.0}"
 
 echo -e "${CYAN}╔════════════════════════════════════════════════════════════╗${NC}"
 echo -e "${CYAN}║     Testing CUDA Configuration for Conda Environments      ║${NC}"
@@ -98,10 +115,13 @@ for ENV in $ENVS; do
     fi
     
     # 检查配置的 CUDA 版本
-    if grep -q "setup_cuda_1204" "$ACTIVATE_SCRIPT"; then
-        EXPECTED_CUDA="12.4"
+    if grep -q "setup_cuda_version" "$ACTIVATE_SCRIPT"; then
+        EXPECTED_CUDA=$(grep -E "setup_cuda_version[[:space:]]+['\\\"]" "$ACTIVATE_SCRIPT" \
+            | head -n 1 \
+            | sed -E "s/.*setup_cuda_version[[:space:]]+['\\\"]([^'\\\"]+)['\\\"].*/\\1/")
+        [ -z "$EXPECTED_CUDA" ] && EXPECTED_CUDA="(setup_cuda_version)"
     elif grep -q "setup_default_cuda" "$ACTIVATE_SCRIPT"; then
-        EXPECTED_CUDA="13.0 (default)"
+        EXPECTED_CUDA="$DEFAULT_VER (default)"
     elif grep -q "setup_cuda_custom" "$ACTIVATE_SCRIPT"; then
         EXPECTED_CUDA="custom"
     else

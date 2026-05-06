@@ -2,8 +2,13 @@
 
 # 快速为新 conda 环境配置 CUDA 脚本
 # 用法: ./setup_cuda_for_env.sh <env_name> [cuda_version]
-# 示例: ./setup_cuda_for_env.sh my-new-env          # 使用默认 CUDA 13.0
-#       ./setup_cuda_for_env.sh my-new-env 12.4    # 使用 CUDA 12.4
+# 示例: ./setup_cuda_for_env.sh my-new-env          # 使用配置的默认 CUDA 版本
+#       ./setup_cuda_for_env.sh my-new-env 12.4    # 使用 CUDA 12.4（前提是已配置路径）
+
+# Guard: this script requires bash. If invoked via `sh`, re-exec with bash.
+if [ -z "${BASH_VERSION:-}" ]; then
+    exec bash "$0" "$@"
+fi
 
 # 自动检测 conda 路径
 if [ -n "$CONDA_EXE" ]; then
@@ -27,15 +32,24 @@ else
     fi
 fi
 
+CUDA_MANAGER_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" >/dev/null 2>&1 && pwd)"
+
 if [ -z "$1" ]; then
     echo "用法: $0 <env_name> [cuda_version]"
-    echo "示例: $0 my-new-env          # 使用默认 CUDA 13.0"
+    echo "示例: $0 my-new-env          # 使用配置的默认 CUDA 版本"
     echo "      $0 my-new-env 12.4    # 使用 CUDA 12.4"
     exit 1
 fi
 
 ENV_NAME="$1"
-CUDA_VERSION="${2:-13.0}"  # 默认 13.0
+
+# Load default version from cuda_utils.sh (and optional cuda_config.sh)
+if [ -f "$CUDA_MANAGER_DIR/cuda_utils.sh" ]; then
+    # shellcheck disable=SC1091
+    source "$CUDA_MANAGER_DIR/cuda_utils.sh"
+fi
+
+CUDA_VERSION="${2:-${CUDA_DEFAULT_VERSION:-13.0}}"
 
 ENV_PATH="$CONDA_ROOT/envs/$ENV_NAME"
 
@@ -48,30 +62,49 @@ fi
 mkdir -p "$ENV_PATH/etc/conda/activate.d"
 mkdir -p "$ENV_PATH/etc/conda/deactivate.d"
 
-# 根据版本选择设置函数
-if [ "$CUDA_VERSION" = "12.4" ]; then
-    SETUP_FUNC="setup_cuda_1204"
-    ACTIVATE_MSG="🔄 Switched to CUDA 12.4"
-    DEACTIVATE_MSG="🔄 Switched back to CUDA 13.0"
+# 根据版本选择设置函数/消息
+DEFAULT_VER="${CUDA_DEFAULT_VERSION:-13.0}"
+if [ "$CUDA_VERSION" = "$DEFAULT_VER" ] || [ "$CUDA_VERSION" = "default" ]; then
+    SETUP_LINE="setup_default_cuda"
+    ACTIVATE_MSG="🔄 Using default CUDA $DEFAULT_VER"
+    CUDA_VERSION="$DEFAULT_VER"
 else
-    SETUP_FUNC="setup_default_cuda"
-    ACTIVATE_MSG="🔄 Using default CUDA 13.0"
-    DEACTIVATE_MSG="🔄 Back to default CUDA 13.0"
+    SETUP_LINE="setup_cuda_version \"$CUDA_VERSION\""
+    ACTIVATE_MSG="🔄 Switched to CUDA $CUDA_VERSION"
+fi
+DEACTIVATE_MSG="🔄 Back to default CUDA $DEFAULT_VER"
+
+# Validate the configured version has a known/valid path.
+if command -v _cuda_lookup_path_for_version >/dev/null 2>&1; then
+    CUDA_PATH="$(_cuda_lookup_path_for_version "$CUDA_VERSION" 2>/dev/null || true)"
+    if [ -z "$CUDA_PATH" ] || [ ! -d "$CUDA_PATH" ]; then
+        echo "❌ 错误: CUDA $CUDA_VERSION 未配置或路径不存在。" >&2
+        echo "   先复制模板并编辑：" >&2
+        echo "     cp $CUDA_MANAGER_DIR/cuda_config.sh.example $CUDA_MANAGER_DIR/cuda_config.sh" >&2
+        echo "   或设置对应环境变量（例如 CUDA_1204_PATH）。" >&2
+        exit 1
+    fi
 fi
 
 # 创建 activate 脚本
 cat > "$ENV_PATH/etc/conda/activate.d/cuda.sh" << EOF
 #!/bin/bash
-source "$CONDA_ROOT/etc/conda/cuda_utils.sh"
-$SETUP_FUNC
+source "$CUDA_MANAGER_DIR/cuda_utils.sh"
+if ! $SETUP_LINE; then
+  echo "❌ Failed to switch CUDA (requested: $CUDA_VERSION)" >&2
+  return 1
+fi
 echo "$ACTIVATE_MSG"
 EOF
 
 # 创建 deactivate 脚本
 cat > "$ENV_PATH/etc/conda/deactivate.d/cuda.sh" << EOF
 #!/bin/bash
-source "$CONDA_ROOT/etc/conda/cuda_utils.sh"
-setup_default_cuda
+source "$CUDA_MANAGER_DIR/cuda_utils.sh"
+if ! setup_default_cuda; then
+  echo "❌ Failed to switch back to default CUDA ($DEFAULT_VER)" >&2
+  return 1
+fi
 echo "$DEACTIVATE_MSG"
 EOF
 

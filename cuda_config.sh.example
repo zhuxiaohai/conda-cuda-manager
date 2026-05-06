@@ -1,0 +1,25 @@
+# CUDA version configuration (user-local).
+#
+# Usage:
+#   cp cuda_config.sh.example cuda_config.sh
+#   vim cuda_config.sh
+#
+# `cuda_config.sh` is intentionally gitignored because paths are machine-specific.
+# If you don't create it, `cuda_utils.sh` will fall back to built-in defaults.
+#
+# You can also override `CUDA_DEFAULT_VERSION` via environment variable.
+
+# Default CUDA version used by `setup_default_cuda`.
+# export CUDA_DEFAULT_VERSION="13.0"
+
+# Version -> CUDA install prefix mapping.
+# Keys are version strings like "13.0", "12.4", "11.8"
+# Values are CUDA toolkit install prefixes containing `bin/nvcc` and `lib64/`
+#
+# Example:
+# declare -Ag CUDA_VERSION_PATHS=(
+#   ["13.0"]="/usr/local/cuda-13.0"
+#   ["12.4"]="${CUDA_1204_PATH:-$HOME/programdata/cuda1204}"
+#   ["11.8"]="${CUDA_1180_PATH:-/opt/cuda-11.8}"
+# )
+

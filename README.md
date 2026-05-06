@@ -23,7 +23,11 @@ cd ~/miniforge3/etc/conda
 git clone <your-repo-url> .
 # 或手动复制这些文件到此目录
 
-# 2. 运行安装脚本
+# 2. 生成本地 CUDA 配置（推荐；机器相关路径不提交 Git）
+cp ./conda-cuda-manager/cuda_config.sh.example ./conda-cuda-manager/cuda_config.sh
+# 然后编辑 conda-cuda-manager/cuda_config.sh，填入 CUDA_DEFAULT_VERSION 和 CUDA_VERSION_PATHS
+
+# 3. 运行安装脚本
 ./install.sh
 ```
 
@@ -34,7 +38,7 @@ git clone <your-repo-url> .
 chmod +x ~/miniforge3/etc/conda/*.sh
 
 # 为现有环境配置 CUDA
-~/miniforge3/etc/conda/setup_cuda_for_env.sh your-env-name
+~/miniforge3/etc/conda/conda-cuda-manager/setup_cuda_for_env.sh your-env-name
 ```
 
 ## 🔧 CUDA 版本安装
@@ -90,12 +94,16 @@ export CUDA_1204_PATH="/mnt/data/cuda_1204"  # 或你的实际路径
 
 ```
 $CONDA_ROOT/etc/conda/
-├── cuda_utils.sh              # 核心逻辑（CUDA 路径管理）
-├── setup_cuda_for_env.sh      # 快速配置脚本
-├── install.sh                 # 批量安装脚本
-├── test_cuda_config.sh        # 测试脚本
-├── README.md                  # 本文档
-└── .gitignore                 # Git 忽略规则
+├── conda-cuda-manager/                 # 本仓库目录
+│   ├── cuda_utils.sh                   # 核心逻辑（CUDA 路径管理）
+│   ├── cuda_config.sh.example          # 本地配置模板（可提交）
+│   ├── cuda_config.sh                  # 本地配置（gitignore）
+│   ├── setup_cuda_for_env.sh           # 配置单个环境
+│   ├── install.sh                      # 批量配置 + 安装全局默认 hook
+│   ├── test_cuda_config.sh             # 测试脚本
+│   ├── README.md                       # 本文档
+│   └── QUICKSTART.md                   # 快速开始
+└── (其他 conda 的系统脚本...)
 
 $CONDA_ROOT/envs/
 └── <env-name>/etc/conda/
@@ -124,17 +132,17 @@ nvcc --version
 # 创建新环境
 conda create -n my-new-env python=3.10
 
-# 配置默认 CUDA 13.0
-$CONDA_ROOT/etc/conda/setup_cuda_for_env.sh my-new-env
+# 配置默认 CUDA（由 conda-cuda-manager/cuda_config.sh 或 CUDA_DEFAULT_VERSION 决定）
+$CONDA_ROOT/etc/conda/conda-cuda-manager/setup_cuda_for_env.sh my-new-env
 
 # 或配置 CUDA 12.4
-$CONDA_ROOT/etc/conda/setup_cuda_for_env.sh my-new-env 12.4
+$CONDA_ROOT/etc/conda/conda-cuda-manager/setup_cuda_for_env.sh my-new-env 12.4
 ```
 
 ### 测试所有环境
 
 ```bash
-$CONDA_ROOT/etc/conda/test_cuda_config.sh
+$CONDA_ROOT/etc/conda/conda-cuda-manager/test_cuda_config.sh
 ```
 
 ## ⚙️ 配置说明
@@ -169,8 +177,8 @@ declare -Ag CUDA_VERSION_PATHS=(
 之后给环境配置时即可：
 
 ```bash
-$CONDA_ROOT/etc/conda/setup_cuda_for_env.sh my-env            # 使用默认版本（如 12.4）
-$CONDA_ROOT/etc/conda/setup_cuda_for_env.sh my-env 11.8       # 使用任意其他版本
+$CONDA_ROOT/etc/conda/conda-cuda-manager/setup_cuda_for_env.sh my-env            # 使用默认版本（如 12.4）
+$CONDA_ROOT/etc/conda/conda-cuda-manager/setup_cuda_for_env.sh my-env 11.8       # 使用任意其他版本
 ```
 
 ### 修改默认 CUDA 路径
@@ -198,11 +206,19 @@ declare -Ag CUDA_VERSION_PATHS=(
 )
 ```
 
-然后在环境的 activate 脚本中调用：
+### 手动调用（可选，主要用于临时切换/调试）
+
+你这个仓库的**推荐用法**是：用 `setup_cuda_for_env.sh` 生成 `activate.d/cuda.sh`，之后只要 `conda activate` 就会自动切换。
+
+下面这种 `source + setup_cuda_*` 的写法一般用于：
+
+- 临时切换（只对当前 shell 生效，不想改任何 env 配置）
+- 调试（验证某个版本路径是否正确、PATH 是否被正确清理/追加）
+- 在非 conda 的脚本里显式指定 CUDA 版本（例如某个 build 脚本）
 
 ```bash
 #!/bin/bash
-source $CONDA_ROOT/etc/conda/cuda_utils.sh
+source $CONDA_ROOT/etc/conda/conda-cuda-manager/cuda_utils.sh
 setup_cuda_version "11.8"
 echo "🔄 Switched to CUDA 11.8"
 ```
@@ -213,14 +229,14 @@ echo "🔄 Switched to CUDA 11.8"
 
 ```bash
 #!/bin/bash
-source $CONDA_ROOT/etc/conda/cuda_utils.sh
+source $CONDA_ROOT/etc/conda/conda-cuda-manager/cuda_utils.sh
 setup_cuda_custom "/custom/path/to/cuda"
 echo "🔄 Switched to custom CUDA"
 ```
 
 ## 🔍 环境变量
 
-系统支持以下环境变量（在 `~/.bashrc` 中设置）：
+系统支持以下环境变量（在 `~/.bashrc` 中设置；例如 `CUDA_1206_PATH` 也同理）：
 
 ```bash
 # CUDA 12.4 的安装路径
@@ -345,7 +361,7 @@ rm $CONDA_ROOT/envs/YOUR_ENV/etc/conda/activate.d/cuda.sh
 rm $CONDA_ROOT/envs/YOUR_ENV/etc/conda/deactivate.d/cuda.sh
 
 # 重新生成
-$CONDA_ROOT/etc/conda/setup_cuda_for_env.sh YOUR_ENV [cuda_version]
+$CONDA_ROOT/etc/conda/conda-cuda-manager/setup_cuda_for_env.sh YOUR_ENV [cuda_version]
 ```
 
 ## ⚠️ 注意事项

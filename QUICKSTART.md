@@ -11,6 +11,10 @@ cd ~/miniforge3/etc/conda
 # 2. 初始化 Git（可选，用于跨机器同步）
 ./init_git.sh
 
+# 2.1 生成本地 CUDA 配置（推荐）
+cp ./conda-cuda-manager/cuda_config.sh.example ./conda-cuda-manager/cuda_config.sh
+# 然后编辑 conda-cuda-manager/cuda_config.sh，填入你的 CUDA_DEFAULT_VERSION 和 CUDA_VERSION_PATHS
+
 # 3. 为所有现有环境配置 CUDA
 ./install.sh --auto
 
@@ -45,10 +49,10 @@ export CUDA_1204_PATH="/actual/path/on/new/machine/cuda1204"
 conda create -n my-project python=3.10
 
 # 配置默认 CUDA（由 cuda_config.sh 或 CUDA_DEFAULT_VERSION 决定）
-~/miniforge3/etc/conda/setup_cuda_for_env.sh my-project
+~/miniforge3/etc/conda/conda-cuda-manager/setup_cuda_for_env.sh my-project
 
 # 或配置 CUDA 12.4
-~/miniforge3/etc/conda/setup_cuda_for_env.sh my-project 12.4
+~/miniforge3/etc/conda/conda-cuda-manager/setup_cuda_for_env.sh my-project 12.4
 ```
 
 ### 日常使用
@@ -68,7 +72,7 @@ nvcc --version
 
 ```bash
 # 测试所有环境
-~/miniforge3/etc/conda/test_cuda_config.sh
+~/miniforge3/etc/conda/conda-cuda-manager/test_cuda_config.sh
 
 # 测试特定环境
 conda activate my-env
@@ -126,7 +130,7 @@ source ~/.bashrc
 ls -la ~/miniforge3/envs/YOUR_ENV/etc/conda/activate.d/cuda.sh
 
 # 重新配置
-~/miniforge3/etc/conda/setup_cuda_for_env.sh YOUR_ENV
+~/miniforge3/etc/conda/conda-cuda-manager/setup_cuda_for_env.sh YOUR_ENV
 
 # 测试
 conda activate YOUR_ENV
@@ -152,8 +156,8 @@ echo $CUDA_1204_PATH
 # 方法 1: 使用环境变量
 export CUDA_1204_PATH="/new/path"
 
-# 方法 2: 修改 cuda_utils.sh
-# 编辑 setup_cuda_1204() 函数中的默认路径
+# 方法 2: 修改 conda-cuda-manager/cuda_config.sh
+# 把对应版本的 CUDA_VERSION_PATHS 映射改成新机器的实际路径
 ```
 
 ## 进阶用法
@@ -161,41 +165,30 @@ export CUDA_1204_PATH="/new/path"
 ### 添加新的 CUDA 版本 (11.8)
 
 1. 安装 CUDA 11.8 到自定义路径
-2. 编辑 `cuda_utils.sh` 添加函数：
+2. 在 `conda-cuda-manager/cuda_config.sh` 里加一条映射（推荐用环境变量）：
 
 ```bash
-setup_cuda_1180() {
-    export PATH=$(remove_cuda_from_path "$PATH")
-    export LD_LIBRARY_PATH=$(remove_cuda_from_path "$LD_LIBRARY_PATH")
-    
-    local cuda_path="${CUDA_1180_PATH:-$HOME/programdata/cuda1180}"
-    export CUDA_HOME="$cuda_path"
-    export PATH="$cuda_path/bin:$PATH"
-    export LD_LIBRARY_PATH="$cuda_path/lib64${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
-}
+export CUDA_1180_PATH="/opt/cuda-11.8"
+declare -Ag CUDA_VERSION_PATHS=(
+  # ... existing ...
+  ["11.8"]="${CUDA_1180_PATH}"
+)
 ```
 
-3. 为环境配置时使用自定义脚本：
+3. 给环境配置版本即可：
 
 ```bash
-# 创建环境的 activate.d/cuda.sh
-cat > ~/miniforge3/envs/my-env/etc/conda/activate.d/cuda.sh << 'EOF'
-#!/bin/bash
-source ~/miniforge3/etc/conda/cuda_utils.sh
-setup_cuda_1180
-echo "🔄 Switched to CUDA 11.8"
-EOF
-chmod +x ~/miniforge3/envs/my-env/etc/conda/activate.d/cuda.sh
+~/miniforge3/etc/conda/conda-cuda-manager/setup_cuda_for_env.sh my-env 11.8
 ```
 
 ### 完全自定义路径
 
-使用 `setup_cuda_custom` 函数：
+使用 `setup_cuda_custom` 函数（适合一次性临时切换/调试；不推荐作为长期方案）：
 
 ```bash
-# activate.d/cuda.sh
+# 临时切换：只对当前 shell 生效
 #!/bin/bash
-source ~/miniforge3/etc/conda/cuda_utils.sh
+source ~/miniforge3/etc/conda/conda-cuda-manager/cuda_utils.sh
 setup_cuda_custom "/custom/cuda/path"
 echo "🔄 Switched to custom CUDA"
 ```
